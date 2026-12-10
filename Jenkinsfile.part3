@@ -1,0 +1,73 @@
+pipeline {
+    agent any
+
+    tools {
+        jdk 'jdk21'
+        maven 'maven'
+    }
+
+    environment {
+        DOCKERHUB_USERNAME = 'YOUR-DOCKERHUB-USERNAME'
+        IMAGE_NAME = 'student-result-management'
+        DOCKER_CREDENTIALS_ID = 'dockerhub-credentials'
+    }
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    stages {
+        stage('SCM Checkout') {
+            steps {
+                checkout scm
+            }
+        }
+
+        stage('Build and Test') {
+            steps {
+                bat 'mvn -B clean verify'
+            }
+            post {
+                always {
+                    junit allowEmptyResults: false, testResults: 'target/surefire-reports/*.xml'
+                }
+            }
+        }
+
+        stage('Build Docker Image') {
+            steps {
+                bat 'docker version'
+                bat 'docker build -t %DOCKERHUB_USERNAME%/%IMAGE_NAME%:%BUILD_NUMBER% .'
+                bat 'docker tag %DOCKERHUB_USERNAME%/%IMAGE_NAME%:%BUILD_NUMBER% %DOCKERHUB_USERNAME%/%IMAGE_NAME%:latest'
+            }
+        }
+
+        stage('Push to Docker Hub') {
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: "${DOCKER_CREDENTIALS_ID}",
+                    usernameVariable: 'DH_USER',
+                    passwordVariable: 'DH_TOKEN'
+                )]) {
+                    bat 'echo %DH_TOKEN%| docker login -u %DH_USER% --password-stdin'
+                    bat 'docker push %DOCKERHUB_USERNAME%/%IMAGE_NAME%:%BUILD_NUMBER%'
+                    bat 'docker push %DOCKERHUB_USERNAME%/%IMAGE_NAME%:latest'
+                    bat 'docker logout'
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'SUCCESS: Docker image pushed to Docker Hub.'
+        }
+        failure {
+            echo 'FAILED: Check Docker daemon, image name and Jenkins credentials.'
+        }
+        always {
+            echo 'Docker pipeline execution finished.'
+        }
+    }
+}
