@@ -30,7 +30,7 @@ pipeline {
 
         stage('Clean and Compile') {
             steps {
-                echo 'Cleaning and compiling Java application...'
+                echo 'Cleaning and compiling the Java application...'
                 bat 'mvn -B clean compile'
             }
         }
@@ -61,7 +61,7 @@ pipeline {
 
                 withSonarQubeEnv('SonarQube') {
                     bat '''
-                        mvn -B sonar:sonar ^
+                        mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:5.1.0.4751:sonar ^
                         -Dsonar.projectKey=Student-Result-Management
                     '''
                 }
@@ -73,6 +73,7 @@ pipeline {
                 timeout(time: 5, unit: 'MINUTES') {
                     script {
                         def qualityGate = waitForQualityGate()
+
                         echo "SonarQube Quality Gate: ${qualityGate.status}"
 
                         if (qualityGate.status != 'OK') {
